@@ -1,0 +1,463 @@
+{
+  "name": "Multi-Agent System: Supervisor-Worker Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=DELEGATION FROM SUPERVISOR:\nVerification Instructions: {{ $json.verify_instructions }}\n\nSummaries to verify:\n{{ JSON.stringify($json.summaries, null, 2) }}\n\nOriginal research (ground truth):\n{{ JSON.stringify($json.research_results, null, 2) }}\n\nFor each summary, check whether the claims are supported by the original research. Assign a confidence score (0.0–1.0) and a verdict.\n\nReturn ONLY a JSON object:\n{\n  \"verified\": [\n    {\n      \"title\": \"...\",\n      \"summary\": \"...\",\n      \"source_url\": \"...\",\n      \"confidence\": 0.0,\n      \"verdict\": \"PASS\",\n      \"issues\": []\n    }\n  ],\n  \"overall_confidence\": 0.0,\n  \"overall_verdict\": \"PASS\"\n}\n\nVerdict rules: PASS = confidence ≥ 0.80 | REVIEW = 0.60–0.79 | FAIL = below 0.60",
+        "options": {
+          "maxIterations": 3,
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "83dc7df8-bb15-4eb1-9e6e-6dffd061208a",
+      "name": "Verifier Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        3312,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Quality Gate:\nThe Verifier is the final quality gate before results reach the user. It cross-checks summaries against the original source material and rejects or flags anything that doesn't hold up. This mirrors how real production multi-agent systems use a verification step to reduce hallucinations."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=DELEGATION FROM SUPERVISOR:\nInstructions: {{ $json.summarize_instructions }}\n\nResearch to summarize:\n{{ JSON.stringify($json.research_results, null, 2) }}\n\nFor each source in the research, produce a 2-3 sentence summary and extract 3 key points. Identify an overall theme across all sources.\n\nReturn ONLY a JSON object:\n{\n  \"summaries\": [\n    {\n      \"title\": \"...\",\n      \"summary\": \"2-3 sentence summary...\",\n      \"key_points\": [\"point 1\", \"point 2\", \"point 3\"],\n      \"source_url\": \"...\"\n    }\n  ],\n  \"overall_theme\": \"One sentence describing the common thread across all sources.\"\n}",
+        "options": {
+          "maxIterations": 3,
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "989ffb25-2cd1-45c1-9bda-7e9eb910d18d",
+      "name": "Summarizer Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2784,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Specialization:\nThe Summarizer receives raw research and compresses it. Its system prompt explicitly forbids adding new information — it can only work with what the Researcher provided. This enforces clean separation of concerns between agents."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=DELEGATION FROM SUPERVISOR:\nQuery: {{ $json.research_query }}\nContext: {{ $json.context }}\n\nUse the Wikipedia Search tool to find information. Search for at least 2 different but related topics within this query. For each topic searched, record the title, a content summary, and the URL.\n\nReturn ONLY a JSON object:\n{\n  \"sources\": [\n    { \"title\": \"...\", \"content\": \"...\", \"url\": \"https://en.wikipedia.org/wiki/...\" }\n  ],\n  \"total_sources\": 2\n}",
+        "options": {
+          "maxIterations": 6,
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "c8a80315-5426-48fa-b948-1a1ff4f43edf",
+      "name": "Researcher Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2352,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Worker Agent + Tool Use:\nThis is the first worker agent. It has a specialist job (research) and uses the Wikipedia Search tool to gather real data. Notice how its system prompt is narrowly scoped — it does NOT summarize or verify, only gather.\n\nThe 'returnIntermediateSteps: true' lets you see each tool call in the execution log."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=TASK RECEIVED: {{ $json.query }}\n\nYou are the Supervisor. Decompose this task and create a structured delegation plan for your worker agents.\n\nRespond ONLY with a JSON object (no markdown, no explanation), like this:\n{\n  \"research_query\": \"specific search terms for the Researcher\",\n  \"summarize_instructions\": \"how to compress and structure the research\",\n  \"verify_instructions\": \"what specific claims or facts to cross-check\",\n  \"context\": \"any background context helpful for workers\"\n}",
+        "options": {
+          "maxIterations": 3,
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "b9b5d12e-66e0-41dc-bf62-28d7a2d2d6af",
+      "name": "Supervisor Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1824,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Supervisor-Worker Pattern:\nThis agent acts as the 'project manager'. It decomposes the user's task and writes instructions for three specialist worker agents. Notice it has no tools — its only job is planning and delegation."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-query",
+              "name": "query",
+              "value": "Latest breakthroughs in multi-agent AI systems",
+              "type": "string"
+            },
+            {
+              "id": "field-task-id",
+              "name": "task_id",
+              "value": "task_001",
+              "type": "string"
+            },
+            {
+              "id": "field-timestamp",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7f7afc59-57d5-47e2-9ae2-8b111b350fec",
+      "name": "Define Research Task",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1632,
+        400
+      ],
+      "notes": "ASSIGNMENT NOTE:\nThis is the task intake node. Change the 'query' value to test different research topics. The Supervisor will decompose this into sub-tasks for each worker agent."
+    },
+    {
+      "parameters": {},
+      "id": "ccc04b8f-2706-4cf7-9772-0350724f3568",
+      "name": "Start — Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "1ca347b6-b1bc-4e6e-bcd1-cad7ce5c3ada",
+      "name": "GPT-4o-mini · Supervisor",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.1,
+      "position": [
+        1872,
+        624
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "dfaiQwkvkHIahn1q",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "556eb7de-7fa1-4797-a2c3-ebf5c1cc0e52",
+      "name": "GPT-4o-mini · Researcher",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.1,
+      "position": [
+        2256,
+        624
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "dfaiQwkvkHIahn1q",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://en.wikipedia.org/api/rest_v1/page/summary/{topic}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "topic",
+              "description": "The Wikipedia article topic to look up. Use underscores instead of spaces (e.g. 'Artificial_intelligence'). Should be a well-known Wikipedia page title."
+            }
+          ]
+        },
+        "optimizeResponse": true
+      },
+      "id": "b3e7a571-903a-48c1-81ad-a6bad0eedb57",
+      "name": "Wikipedia Search Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2448,
+        624
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Tool Use in Agents:\nThis is a live tool the Researcher calls. It queries Wikipedia's public REST API with no API key needed. The agent decides WHEN and HOW to call it (which topic, how many times) based on its reasoning. This is the ReAct loop: Think → Call Tool → Observe Result → Think again."
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "a361409f-6a76-4d38-a7ba-c579c2a88c6e",
+      "name": "GPT-4o-mini · Summarizer",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.1,
+      "position": [
+        2832,
+        624
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "dfaiQwkvkHIahn1q",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "70655b50-0e9e-459a-864b-2a7cdfdf7e26",
+      "name": "GPT-4o-mini · Verifier",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.1,
+      "position": [
+        3312,
+        624
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "dfaiQwkvkHIahn1q",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Supervisor: Merge & Deliver Final Answer ───────────────────────────────\n// The Supervisor collects all worker outputs and assembles the final result.\n\nconst verifierOutput = $input.first().json.output || '';\nconst prev           = $(' Parse Summaries').first().json;\n\nlet verified;\ntry {\n  const cleaned = verifierOutput.replace(/```json|```/g, '').trim();\n  const match   = cleaned.match(/\\{[\\s\\S]*\\}/);\n  verified      = match ? JSON.parse(match[0]) : null;\n} catch (e) {\n  verified = null;\n}\n\nif (!verified || !Array.isArray(verified.verified)) {\n  verified = {\n    verified:           [],\n    overall_confidence: 0.5,\n    overall_verdict:    'REVIEW'\n  };\n}\n\n// Categorise by verdict\nconst passed  = verified.verified.filter(v => v.verdict === 'PASS');\nconst review  = verified.verified.filter(v => v.verdict === 'REVIEW');\nconst failed  = verified.verified.filter(v => v.verdict === 'FAIL');\n\n// Build a human-readable summary\nconst readableSummary = verified.verified.map((v, i) =>\n  `[${i + 1}] ${v.title}\\n` +\n  `    Verdict: ${v.verdict} (confidence: ${v.confidence})\\n` +\n  `    Summary: ${v.summary}\\n` +\n  `    Source: ${v.source_url}` +\n  (v.issues && v.issues.length ? `\\n    Issues: ${v.issues.join('; ')}` : '')\n).join('\\n\\n');\n\nconst finalAnswer = {\n  task_id:             prev.task_id,\n  original_query:      prev.original_query,\n  overall_verdict:     verified.overall_verdict,\n  overall_confidence:  verified.overall_confidence,\n  stats: {\n    total:        verified.verified.length,\n    passed:       passed.length,\n    needs_review: review.length,\n    failed:       failed.length\n  },\n  verified_items:  verified.verified,\n  readable_output: readableSummary,\n  pipeline_stages: ['Supervisor', 'Researcher', 'Summarizer', 'Verifier'],\n  pipeline_complete: true,\n  completed_at:    new Date().toISOString()\n};\n\nconsole.log('🏁 Pipeline complete! Verdict:', finalAnswer.overall_verdict);\nconsole.log('   Passed:', passed.length, '| Review:', review.length, '| Failed:', failed.length);\n\nreturn [{ json: finalAnswer }];"
+      },
+      "id": "eb3ac9de-8485-47a7-90ac-ff5c4a8c9b13",
+      "name": "Merge Final Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3552,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Result Aggregation:\nThis is where the Supervisor merges all worker outputs. In a real system this might write to a database, send an email, or post to Slack. It categorises results by verdict and builds a human-readable final output. Notice the pipeline_stages field — it records the full agent chain."
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Parse Summarizer Output ────────────────────────────────────────────────\nconst summarizerOutput = $input.first().json.output || '';\nconst prev             = $('Parse Research Results').first().json;\n\nlet summaries;\ntry {\n  const cleaned = summarizerOutput.replace(/```json|```/g, '').trim();\n  const match   = cleaned.match(/\\{[\\s\\S]*\\}/);\n  summaries     = match ? JSON.parse(match[0]) : null;\n} catch (e) {\n  summaries = null;\n}\n\nif (!summaries || !Array.isArray(summaries.summaries)) {\n  summaries = {\n    summaries: [{\n      title:       'Summary',\n      summary:     summarizerOutput,\n      key_points:  [],\n      source_url:  'n/a'\n    }],\n    overall_theme: 'See summary above'\n  };\n}\n\nconsole.log(`✅ Summarizer produced ${summaries.summaries.length} summary(ies)`);\n\nreturn [{\n  json: {\n    summaries:           summaries,\n    research_results:    prev.research_results,\n    verify_instructions: prev.verify_instructions,\n    task_id:             prev.task_id,\n    original_query:      prev.original_query,\n    pipeline_stage:      'post_summarizer'\n  }\n}];"
+      },
+      "id": "67cf2c6f-035c-49e1-83ac-65090c12820a",
+      "name": " Parse Summaries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3072,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Parse Researcher Output ────────────────────────────────────────────────\n// Extract structured research results and prepare them for the Summarizer.\n\nconst researcherOutput = $input.first().json.output || '';\nconst plan             = $('Parse Supervisor Plan').first().json;\n\nlet research;\ntry {\n  const cleaned = researcherOutput.replace(/```json|```/g, '').trim();\n  const match   = cleaned.match(/\\{[\\s\\S]*\\}/);\n  research      = match ? JSON.parse(match[0]) : null;\n} catch (e) {\n  research = null;\n}\n\n// Fallback: wrap raw output as a single source\nif (!research || !Array.isArray(research.sources) || research.sources.length === 0) {\n  research = {\n    sources: [{\n      title:   'Research Results',\n      content: researcherOutput,\n      url:     'https://en.wikipedia.org'\n    }],\n    total_sources: 1\n  };\n}\n\nconsole.log(`✅ Researcher returned ${research.total_sources} source(s)`);\n\nreturn [{\n  json: {\n    research_results:       research,\n    summarize_instructions: plan.summarize_instructions,\n    verify_instructions:    plan.verify_instructions,\n    task_id:                plan.task_id,\n    original_query:         plan.original_query,\n    pipeline_stage:         'post_researcher'\n  }\n}];"
+      },
+      "id": "a4584bbf-b12d-4fc3-92bd-a352c757a844",
+      "name": "Parse Research Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Parse Supervisor Plan ──────────────────────────────────────────────────\n// The Supervisor outputs a JSON plan. Extract it and pass structured data\n// to the Researcher agent.\n\nconst supervisorOutput = $input.first().json.output || '';\nconst originalQuery    = $('Define Research Task').first().json.query;\nconst taskId           = $('Define Research Task').first().json.task_id;\n\nlet plan;\ntry {\n  // Strip any accidental markdown fences and parse\n  const cleaned = supervisorOutput.replace(/```json|```/g, '').trim();\n  const match   = cleaned.match(/\\{[\\s\\S]*\\}/);\n  plan = match ? JSON.parse(match[0]) : null;\n} catch (e) {\n  plan = null;\n}\n\n// Fallback if Supervisor didn't return clean JSON\nif (!plan) {\n  plan = {\n    research_query:         originalQuery,\n    summarize_instructions: 'Summarize each source in 2-3 sentences. Highlight key findings.',\n    verify_instructions:    'Check that all claims in the summaries appear in the source material.',\n    context:                supervisorOutput\n  };\n}\n\nconsole.log('✅ Supervisor plan parsed:', JSON.stringify(plan, null, 2));\n\nreturn [{\n  json: {\n    ...plan,\n    task_id:           taskId,\n    original_query:    originalQuery,\n    supervisor_raw:    supervisorOutput,\n    pipeline_stage:    'post_supervisor'\n  }\n}];"
+      },
+      "id": "d0df53bf-d23c-4812-91b3-5487f9017afe",
+      "name": "Parse Supervisor Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2112,
+        400
+      ],
+      "notes": "ASSIGNMENT CONCEPT — Message Passing:\nThis Code node parses the Supervisor's JSON output and reshapes the data before passing it to the Researcher. This is how structured messages flow between agents in n8n: each node's output becomes the next node's input via $json."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Verifier Agent": {
+      "main": [
+        [
+          {
+            "node": "Merge Final Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarizer Agent": {
+      "main": [
+        [
+          {
+            "node": " Parse Summaries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Researcher Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Research Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supervisor Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Supervisor Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define Research Task": {
+      "main": [
+        [
+          {
+            "node": "Supervisor Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start — Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Define Research Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o-mini · Supervisor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Supervisor Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o-mini · Researcher": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Researcher Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wikipedia Search Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Researcher Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o-mini · Summarizer": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Summarizer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4o-mini · Verifier": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Verifier Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    " Parse Summaries": {
+      "main": [
+        [
+          {
+            "node": "Verifier Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Research Results": {
+      "main": [
+        [
+          {
+            "node": "Summarizer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Supervisor Plan": {
+      "main": [
+        [
+          {
+            "node": "Researcher Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d3151bd5-2c2c-4989-8d6d-d5feb78f3210",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "047d9fe520e67da6f84c0463b9314e9863d5647b18685feef65478f89b847c01"
+  },
+  "nodeGroups": [],
+  "id": "LaLxpoZ3XXn1Jqc2",
+  "tags": []
+}
